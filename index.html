@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>旋風陀螺對決 Spin Clash</title>
+<meta name="description" content="原創網頁陀螺對戰遊戲：選陀螺、蓄力發射、在碗形場地裡撞出場外或耐到最後。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff5a3c'/%3E%3Cpath d='M32 6 L40 32 L32 58 L24 32Z' fill='%23ffd23f'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23222'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- 標題 -->
+<section id="title" class="screen show">
+  <h1>旋風陀螺對決<small>SPIN CLASH</small></h1>
+  <p class="lead">選陀螺、蓄力發射，在碗形場地裡把對手撞出場外，或比對手轉得更久。</p>
+  <div class="row">
+    <button class="btn primary" data-mode="cpu">單人 vs 電腦</button>
+    <button class="btn" data-mode="pvp">雙人同機對戰</button>
+  </div>
+  <div class="row small">
+    <label>電腦難度
+      <select id="level">
+        <option value="1">簡單</option>
+        <option value="1.5" selected>普通</option>
+        <option value="2">困難</option>
+      </select>
+    </label>
+    <button class="btn ghost" id="btnHelp">操作說明</button>
+    <button class="btn ghost" id="btnSound">音效：開</button>
+  </div>
+</section>
+
+<!-- 選陀螺 -->
+<section id="select" class="screen">
+  <h2 id="selectTitle">玩家 1 選擇陀螺</h2>
+  <div id="cards" class="cards"></div>
+  <button class="btn ghost" data-back>返回</button>
+</section>
+
+<!-- 說明 -->
+<section id="help" class="screen">
+  <h2>操作說明</h2>
+  <div class="help">
+    <div>
+      <h3>勝利方式（先拿 2 分獲勝）</h3>
+      <ul>
+        <li><b>場外終結</b>：把對手高速撞出場地邊緣。</li>
+        <li><b>旋轉終結</b>：對手的轉速先歸零。</li>
+        <li><b>時間到</b>：90 秒後比剩餘轉速。</li>
+      </ul>
+      <h3>流程</h3>
+      <ul>
+        <li>發射前看蓄力條，在條最滿時按下發射，轉速越高越有利。</li>
+        <li>對戰中可以移動陀螺，但轉速越低越難控制，移動也會消耗一點轉速。</li>
+        <li>每局可以用一次<b>必殺衝刺</b>：朝移動方向（沒有移動時朝對手）衝撞，攻擊力大增。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>按鍵</h3>
+      <table>
+        <tr><th></th><th>移動</th><th>發射／必殺</th></tr>
+        <tr><td>單人</td><td>WASD 或方向鍵</td><td>空白鍵</td></tr>
+        <tr><td>雙人 P1</td><td>WASD</td><td>F</td></tr>
+        <tr><td>雙人 P2</td><td>方向鍵</td><td>Enter</td></tr>
+        <tr><td>手機</td><td>左半邊拖曳搖桿</td><td>右下按鈕</td></tr>
+      </table>
+      <p>Esc／P 暫停。</p>
+    </div>
+  </div>
+  <button class="btn" data-back>返回</button>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="screen">
+  <h2 id="resultTitle"></h2>
+  <p id="resultSub" class="lead"></p>
+  <div class="row">
+    <button class="btn primary" id="btnAgain">再來一場</button>
+    <button class="btn" id="btnMenu">回主選單</button>
+  </div>
+</section>
+
+<!-- 暫停 -->
+<section id="pause" class="screen">
+  <h2>暫停</h2>
+  <div class="row">
+    <button class="btn primary" id="btnResume">繼續</button>
+    <button class="btn" id="btnQuit">回主選單</button>
+  </div>
+</section>
+
+<!-- 手機操作 -->
+<div id="touch" class="touch">
+  <div id="stick" class="stick"><div class="knob"></div></div>
+  <button id="touchBtn" class="touch-btn">發射</button>
+</div>
+
+<script src="engine.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
