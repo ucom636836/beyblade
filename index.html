@@ -14,7 +14,7 @@
 <!-- 標題 -->
 <section id="title" class="screen show">
   <h1>旋風陀螺對決<small>SPIN CLASH</small></h1>
-  <p class="lead">選陀螺、蓄力發射，在碗形場地裡把對手撞出場外，或比對手轉得更久。</p>
+  <p class="lead">用上蓋、固鎖、軸心組裝自己的陀螺，在有加速軌道的場地裡撞出場外、撞到分解，或比對手轉得更久。</p>
   <div class="row">
     <button class="btn primary" data-mode="cpu">單人 vs 電腦</button>
     <button class="btn" data-mode="pvp">雙人同機對戰</button>
@@ -32,11 +32,32 @@
   </div>
 </section>
 
-<!-- 選陀螺 -->
-<section id="select" class="screen">
-  <h2 id="selectTitle">玩家 1 選擇陀螺</h2>
-  <div id="cards" class="cards"></div>
-  <button class="btn ghost" data-back>返回</button>
+<!-- 組裝工坊 -->
+<section id="select" class="screen workshop-screen">
+  <h2 id="selectTitle">組裝工坊</h2>
+  <div class="workshop">
+    <div class="preview">
+      <canvas id="pvTop" width="240" height="240" aria-label="組裝後的陀螺（俯視）"></canvas>
+      <canvas id="pvSide" width="240" height="120" aria-label="組裝後的陀螺（側視）"></canvas>
+      <div id="buildName" class="build-name"></div>
+      <div id="buildType" class="build-type"></div>
+      <div id="stats" class="stats"></div>
+    </div>
+    <div class="parts">
+      <div class="presets" id="presets"></div>
+      <h3>上蓋 <small>打擊面：決定攻擊或防禦的接觸方式</small></h3>
+      <div class="partlist" id="listBlade"></div>
+      <h3>固鎖 <small>刃數越多越不容易分解；高度影響重心</small></h3>
+      <div class="partlist" id="listRatchet"></div>
+      <h3>軸心 <small>決定移動方式與持久力</small></h3>
+      <div class="partlist" id="listBit"></div>
+      <p id="partDesc" class="part-desc"></p>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn ghost" data-back>返回</button>
+    <button class="btn primary" id="btnBuild">完成組裝</button>
+  </div>
 </section>
 
 <!-- 說明 -->
@@ -44,15 +65,24 @@
   <h2>操作說明</h2>
   <div class="help">
     <div>
-      <h3>勝利方式（先拿 2 分獲勝）</h3>
+      <h3>勝利方式（先拿 4 分獲勝）</h3>
       <ul>
-        <li><b>場外終結</b>：把對手高速撞出場地邊緣。</li>
-        <li><b>旋轉終結</b>：對手的轉速先歸零。</li>
-        <li><b>時間到</b>：90 秒後比剩餘轉速。</li>
+        <li><b>疾行終結 3 分</b>：衝刺中把對手撞進場邊凹槽。</li>
+        <li><b>凹槽終結 2 分</b>：把對手撞進場邊凹槽。</li>
+        <li><b>場外終結 2 分</b>：把對手撞飛越過場牆。</li>
+        <li><b>分解終結 2 分</b>：把對手撞到零件分解。</li>
+        <li><b>旋轉終結 1 分</b>：對手先停止旋轉；時間到比剩餘轉速也是 1 分。</li>
+      </ul>
+      <h3>組裝</h3>
+      <ul>
+        <li><b>上蓋</b>決定攻擊、防禦、耐久的基本性格與重量。</li>
+        <li><b>固鎖</b>刃數越多越不容易分解；低固鎖重心穩，高固鎖能往上撈擊把對手撞飛。</li>
+        <li><b>軸心</b>決定移動方式：平頭類跑得快、能在外圈<b>加速軌道</b>衝刺；尖頭、圓盤類轉得久；球頭守中央。</li>
       </ul>
       <h3>流程</h3>
       <ul>
         <li>發射前看蓄力條，在條最滿時按下發射，轉速越高越有利。</li>
+        <li>沿著場地外圈繞行時，平頭、齒輪平頭會咬住<b>加速軌道</b>高速衝刺，這時撞擊力更強。</li>
         <li>對戰中可以移動陀螺，但轉速越低越難控制，移動也會消耗一點轉速。</li>
         <li>每局可以用一次<b>必殺衝刺</b>：朝移動方向（沒有移動時朝對手）衝撞，攻擊力大增。</li>
       </ul>

@@ -11,7 +11,7 @@
     phase: 'menu',            // menu | select | launch | countdown | battle | roundEnd | result | paused
     mode: 'cpu',              // cpu | pvp
     level: 1.5,
-    picks: [null, null],
+    specs: [null, null], cpuSpec: null, selecting: 0, preview: null,
     match: null, round: null,
     launch: null,             // { meter: [t,t], locked: [p|null, p|null] }
     countdown: 0,
@@ -66,6 +66,8 @@
     launch: () => { noise(0.35, 0.25, 400); tone(300, 0.35, 'sawtooth', 0.08, 500); },
     boost: () => { tone(220, 0.4, 'sawtooth', 0.15, 900); noise(0.25, 0.2, 600); },
     out: () => tone(700, 0.6, 'triangle', 0.18, -600),
+    rail: () => tone(520, 0.18, 'sawtooth', 0.05, 380),
+    burstSfx: () => { noise(0.4, 0.45, 300); tone(160, 0.4, 'square', 0.12, -100); },
     tick: () => tone(660, 0.09, 'square', 0.1),
     go: () => tone(990, 0.3, 'square', 0.12),
     win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.15), i * 110)),
@@ -83,7 +85,6 @@
     audio();
     G.mode = b.dataset.mode;
     G.level = parseFloat($('#level').value);
-    G.picks = [null, null];
     openSelect(0);
   }));
   document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', toMenu));
@@ -96,41 +97,115 @@
 
   function toMenu() { G.phase = 'menu'; G.round = null; setTouch(false); show('title'); }
 
-  // ------------------------------------------------------------ 選陀螺
-  const cardsEl = $('#cards');
-  const previews = [];
-  E.TOPS.forEach((def, i) => {
+  // ------------------------------------------------------------ 組裝工坊
+  const SAVE_KEY = 'spinclash.builds';
+  function loadSaved() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || []; } catch (e) { return []; } }
+  const saved = loadSaved();
+  G.specs = [saved[0] || { ...E.PRESETS[0] }, saved[1] || { ...E.PRESETS[3] }];
+  delete G.specs[0].name; delete G.specs[1].name;
+  const lists = { blade: ['#listBlade', E.BLADES], ratchet: ['#listRatchet', E.RATCHETS], bit: ['#listBit', E.BITS] };
+  const typeTag = (t) => `<span class="tag-${t}">${E.TYPES[t] || ''}</span>`;
+  for (const [slot, [sel, parts]] of Object.entries(lists)) {
+    const el = $(sel);
+    parts.forEach((pt) => {
+      const b = document.createElement('button');
+      b.className = 'part'; b.dataset.slot = slot; b.dataset.id = pt.id;
+      const color = pt.color || (slot === 'ratchet' ? '#c9d3ea' : '#ffb020');
+      b.style.setProperty('--c', color);
+      const sub = slot === 'blade' ? `${typeTag(pt.type)}・${pt.g}g`
+        : slot === 'ratchet' ? `${pt.teeth} 刃・${['', '低', '中', '高'][pt.h]}`
+        : `${typeTag(pt.type)}・${pt.g}g`;
+      b.innerHTML = `<div class="pn"><span class="dot"></span>${pt.name}</div><div class="pt">${sub}</div>`;
+      b.addEventListener('click', () => { G.specs[G.selecting][slot] = pt.id; tone(500 + Math.random() * 200, 0.07, 'triangle', 0.1); refreshWorkshop(pt.desc); });
+      b.addEventListener('mouseenter', () => { $('#partDesc').textContent = `${pt.name}：${pt.desc}`; });
+      el.appendChild(b);
+    });
+  }
+  E.PRESETS.forEach((ps) => {
     const b = document.createElement('button');
-    b.className = 'card'; b.style.setProperty('--c', def.color);
-    const bars = [['攻擊', def.atk], ['防禦', def.def], ['耐久', def.sta], ['重量', def.mass]]
-      .map(([k, v]) => `<div class="stat">${k}<div class="bar"><i style="width:${Math.round((v - 0.5) / 1.3 * 100)}%"></i></div></div>`).join('');
-    b.innerHTML = `<canvas width="300" height="160"></canvas><div><span class="name">${def.name}</span><span class="type">${def.type}</span></div><div class="desc">${def.desc}</div>${bars}`;
-    b.addEventListener('click', () => pick(i));
-    cardsEl.appendChild(b);
-    previews.push({ cv: b.querySelector('canvas'), def, angle: i, el: b });
+    b.className = 'btn ghost'; b.textContent = ps.name;
+    b.addEventListener('click', () => { Object.assign(G.specs[G.selecting], { blade: ps.blade, ratchet: ps.ratchet, bit: ps.bit }); refreshWorkshop(`推薦配置「${ps.name}」`); });
+    $('#presets').appendChild(b);
   });
+  const rnd = document.createElement('button');
+  rnd.className = 'btn ghost'; rnd.textContent = '隨機';
+  rnd.addEventListener('click', () => { G.specs[G.selecting] = E.randomSpec(Math.random); refreshWorkshop('隨機組裝'); });
+  $('#presets').prepend(Object.assign(document.createElement('span'), { textContent: '推薦：' }));
+  $('#presets').appendChild(rnd);
+
+  function refreshWorkshop(msg) {
+    const spec = G.specs[G.selecting];
+    const a = E.assemble(spec);
+    document.querySelectorAll('.part').forEach((b) => b.classList.toggle('on', spec[b.dataset.slot] === b.dataset.id));
+    $('#buildName').textContent = a.name;
+    $('#buildName').style.color = a.color;
+    $('#buildType').innerHTML = `${typeTag(a.type)}・${a.grams.toFixed(1)} g`;
+    const st = E.displayStats(a);
+    $('#stats').innerHTML = Object.entries(st).map(([k, v]) =>
+      `<div class="stat">${k}<div class="bar" style="--c:${a.color}"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('');
+    if (msg) $('#partDesc').textContent = msg;
+    G.preview = a;
+  }
 
   function openSelect(player) {
     G.phase = 'select'; G.selecting = player;
-    $('#selectTitle').textContent = G.mode === 'cpu' ? '選擇你的陀螺' : `玩家 ${player + 1} 選擇陀螺`;
-    previews.forEach((p, i) => p.el.classList.toggle('taken', player === 1 && G.picks[0] === i));
+    $('#selectTitle').textContent = G.mode === 'cpu' ? '組裝工坊：組裝你的陀螺' : `組裝工坊：玩家 ${player + 1}`;
+    refreshWorkshop('點零件更換；滑鼠移到零件上可以看說明。');
     show('select');
-    previews[0].el.focus();
+    $('#btnBuild').focus();
   }
-  function pick(i) {
-    G.picks[G.selecting] = i;
-    tone(520 + i * 60, 0.12, 'triangle', 0.12);
+  $('#btnBuild').addEventListener('click', () => {
+    tone(660, 0.15, 'triangle', 0.14);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.specs)); } catch (e) { /* 無痕模式等情況存不了，不影響遊戲 */ }
     if (G.mode === 'pvp' && G.selecting === 0) return openSelect(1);
     if (G.mode === 'cpu') {
-      const others = [0, 1, 2, 3].filter((k) => k !== i);
-      G.picks[1] = others[Math.floor(Math.random() * others.length)];
+      // 電腦：選一套和玩家不同的推薦配置，困難時偶爾隨機組裝
+      const others = E.PRESETS.filter((p) => !(p.blade === G.specs[0].blade && p.bit === G.specs[0].bit));
+      const ps = Math.random() < 0.25 ? E.randomSpec(Math.random) : others[Math.floor(Math.random() * others.length)];
+      G.cpuSpec = { blade: ps.blade, ratchet: ps.ratchet, bit: ps.bit };
     }
     startMatch();
+  });
+
+  // 預覽：俯視與側視
+  function drawSide(c, a, w, h) {
+    c.clearRect(0, 0, w, h);
+    const cx = w / 2, base = h - 14;
+    const hh = [0, 14, 20, 26][a.ratchet.h];
+    // 軸心
+    c.fillStyle = '#ffb020';
+    const tipTop = base - 30;
+    c.beginPath();
+    switch (a.bit.shape) {
+      case 'needle': c.moveTo(cx - 12, tipTop); c.lineTo(cx + 12, tipTop); c.lineTo(cx, base); break;
+      case 'cone': c.moveTo(cx - 16, tipTop); c.lineTo(cx + 16, tipTop); c.lineTo(cx + 5, base); c.lineTo(cx - 5, base); break;
+      case 'ball': c.rect(cx - 14, tipTop, 28, 14); c.arc(cx, base - 12, 12, 0, Math.PI); break;
+      case 'disc': c.rect(cx - 14, tipTop, 28, 18); c.rect(cx - 20, base - 12, 40, 6); c.rect(cx - 3, base - 6, 6, 6); break;
+      case 'spike': c.moveTo(cx - 15, tipTop); c.lineTo(cx + 15, tipTop); c.lineTo(cx + 10, base); c.lineTo(cx - 2, base - 6); break;
+      default: { const half = a.bit.shape === 'wide' ? 15 : 11; c.moveTo(cx - 16, tipTop); c.lineTo(cx + 16, tipTop); c.lineTo(cx + half, base); c.lineTo(cx - half, base); }
+    }
+    c.closePath(); c.fill();
+    if (a.bit.shape === 'gear') { c.fillStyle = '#ffe08a'; for (let i = -3; i <= 3; i++) c.fillRect(cx + i * 4 - 1, base - 3, 2, 3); }
+    // 固鎖
+    const rTop = tipTop - hh;
+    c.fillStyle = '#c9d3ea'; c.fillRect(cx - 34, rTop, 68, hh);
+    c.fillStyle = '#7d879f';
+    const n = a.ratchet.teeth;
+    for (let i = 0; i < n; i++) c.fillRect(cx - 32 + (64 / n) * i + 1, rTop, Math.max(2, 64 / n - 3), 4);
+    // 上蓋
+    const bTop = rTop - 22;
+    c.fillStyle = a.color;
+    c.beginPath(); c.moveTo(cx - 86, rTop); c.lineTo(cx - 72, bTop); c.lineTo(cx + 72, bTop); c.lineTo(cx + 86, rTop); c.closePath(); c.fill();
+    c.fillStyle = a.accent; c.fillRect(cx - 18, bTop - 6, 36, 6);
+    // 標示
+    c.fillStyle = '#9aa5c4'; c.font = '11px system-ui, "Microsoft JhengHei", sans-serif'; c.textAlign = 'left';
+    c.fillText('上蓋', 4, bTop + 14); c.fillText('固鎖', 4, rTop + hh / 2 + 4); c.fillText('軸心', 4, base - 8);
   }
 
   // ------------------------------------------------------------ 對戰流程
   function startMatch() {
-    G.match = E.createMatch(E.TOPS[G.picks[0]], E.TOPS[G.picks[1]], { seed: (Math.random() * 1e9) | 0 });
+    const spec1 = G.mode === 'cpu' ? G.cpuSpec : G.specs[1];
+    G.match = E.createMatch(G.specs[0], spec1, { seed: (Math.random() * 1e9) | 0 });
     startLaunch();
   }
   function startLaunch() {
@@ -157,25 +232,25 @@
     G.phase = 'battle';
     sfx.launch(); sfx.go();
     $('#touchBtn').textContent = '必殺';
-    for (const p of G.round.tops) burst(p.x, p.y, p.def.color, 18, 220);
+    for (const p of G.round.tops) burst(p.x, p.y, p.a.color, 18, 220);
   }
   function finishRound() {
     const r = G.round;
     const res = E.endRound(G.match, r);
     const name = (s) => (G.mode === 'cpu' ? (s === 0 ? '你' : '電腦') : `P${s + 1}`);
-    const color = r.winner >= 0 ? r.tops[r.winner].def.color : '#ffffff';
+    const color = r.winner >= 0 ? r.tops[r.winner].a.color : '#ffffff';
     G.banner = {
-      text: r.winner < 0 ? '平手' : `${name(r.winner)} 得分！`,
-      sub: r.finish, color, t: 2.4,
+      text: r.winner < 0 ? '平手' : `${name(r.winner)} +${r.points} 分`,
+      sub: r.finish + (r.finishKey ? `：${E.FINISH[r.finishKey].desc}` : ''), color, t: 2.6,
       after: () => {
         if (res.matchOver) {
           const champ = res.champion;
           setTouch(false);
           G.phase = 'result';
           $('#resultTitle').textContent = champ < 0 ? '平手！' : (G.mode === 'cpu' ? (champ === 0 ? '你贏了！' : '電腦獲勝') : `玩家 ${champ + 1} 獲勝！`);
-          $('#resultTitle').style.color = champ >= 0 ? G.match.defs[champ].color : '';
-          $('#resultSub').textContent = `比數 ${G.match.wins[0]} : ${G.match.wins[1]}　｜　` +
-            G.match.log.map((l, i) => `第 ${i + 1} 局 ${l.winner < 0 ? '平手' : name(l.winner)}（${l.finish}）`).join('、');
+          $('#resultTitle').style.color = champ >= 0 ? G.match.builds[champ].color : '';
+          $('#resultSub').textContent = `比數 ${G.match.points[0]} : ${G.match.points[1]}　｜　` +
+            G.match.log.map((l, i) => `第 ${i + 1} 局 ${l.winner < 0 ? '平手' : `${name(l.winner)} +${l.points}`}（${l.finish}）`).join('、');
           show('result');
           if (champ === 0 || G.mode === 'pvp') sfx.win();
         } else startLaunch();
@@ -195,6 +270,7 @@
   const pressed = new Set();      // 這一格新按下的鍵
   window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key) && G.phase !== 'menu' && G.phase !== 'select') e.preventDefault();
+    if (G.phase === 'menu' || G.phase === 'select') return;
     if (!e.repeat) pressed.add(e.code);
     keys.add(e.code);
     if (e.code === 'Escape' || e.code === 'KeyP') { G.phase === 'paused' ? resume() : pause(); }
@@ -255,10 +331,22 @@
         burst(ev.x, ev.y, '#9ad0ff', 6, 120); sfx.wall();
       } else if (ev.type === 'boost') {
         const p = r.tops[ev.side];
-        G.rings.push({ x: ev.x, y: ev.y, r: 10, life: 0.5, color: p.def.color });
-        burst(ev.x, ev.y, p.def.accent, 24, 260); sfx.boost(); G.shake += 6;
+        G.rings.push({ x: ev.x, y: ev.y, r: 10, life: 0.5, color: p.a.color });
+        burst(ev.x, ev.y, p.a.accent, 24, 260); sfx.boost(); G.shake += 6;
       } else if (ev.type === 'out') {
-        burst(ev.x, ev.y, r.tops[ev.side].def.color, 40, 320); sfx.out(); G.shake += 12;
+        burst(ev.x, ev.y, r.tops[ev.side].a.color, 40, 320); sfx.out(); G.shake += 12;
+      } else if (ev.type === 'rail') {
+        const p = r.tops[ev.side];
+        G.particles.push({ x: ev.x, y: ev.y, vx: 0, vy: 0, life: 0.3, max: 0.3, color: p.a.accent, size: 3 });
+        if (!p.railSfx || G.time - p.railSfx > 0.35) { p.railSfx = G.time; sfx.rail(); }
+      } else if (ev.type === 'burst') {
+        const p = r.tops[ev.side];
+        p.pieces = [p.a.color, '#c9d3ea', '#ffb020'].map((color, k) => {
+          const ang = Math.random() * Math.PI * 2;
+          return { color, k, x: p.x, y: p.y, vx: Math.cos(ang) * (160 + k * 40), vy: Math.sin(ang) * (160 + k * 40), rot: 0 };
+        });
+        burst(ev.x, ev.y, '#ffffff', 30, 300); burst(ev.x, ev.y, p.a.color, 30, 260);
+        sfx.burstSfx(); G.shake += 14;
       } else if (ev.type === 'stop') {
         const p = r.tops[ev.side]; burst(p.x, p.y, '#888', 12, 80);
       }
@@ -305,10 +393,11 @@
       if (r.over) finishRound();
     } else if (G.phase === 'roundEnd') {
       const r = G.round;
-      for (const p of r.tops) if (p.state === 'out') p.outT += dt; else { p.angle += (p.spin / E.MAX_SPIN) * 38 * dt; }
+      for (const p of r.tops) if (p.state === 'out' || p.state === 'burst') p.outT += dt; else { p.angle += (p.spin / E.MAX_SPIN) * 38 * dt; }
       G.banner.t -= dt;
       if (G.banner.t <= 0) { const f = G.banner.after; G.banner = null; f(); }
     }
+    if (G.round) for (const t of G.round.tops) if (t.pieces) for (const pc of t.pieces) { pc.x += pc.vx * dt; pc.y += pc.vy * dt; pc.vx *= 0.96; pc.vy *= 0.96; pc.rot += 8 * dt; }
     for (const p of G.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
     G.particles = G.particles.filter((p) => p.life > 0);
     for (const g of G.rings) { g.r += 500 * dt; g.life -= dt; }
@@ -368,6 +457,7 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
 
+  const MENU_TOPS = [E.assemble(E.PRESETS[0]), E.assemble(E.PRESETS[3])];
   function drawArena(c) {
     const R = E.ARENA_R * S;
     // 外框
@@ -385,6 +475,19 @@
       c.beginPath(); c.moveTo(CX + Math.cos(a) * R * 0.15, CY + Math.sin(a) * R * 0.15); c.lineTo(CX + Math.cos(a) * R, CY + Math.sin(a) * R); c.stroke();
     }
     c.fillStyle = 'rgba(255,176,32,0.25)'; c.beginPath(); c.arc(CX, CY, 10 * S, 0, Math.PI * 2); c.fill();
+    // 加速軌道（外圈）
+    c.strokeStyle = 'rgba(255,176,32,0.09)'; c.lineWidth = (1 - E.RAIL_IN) * R;
+    c.beginPath(); c.arc(CX, CY, R * (1 + E.RAIL_IN) / 2, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(255,210,120,0.35)'; c.lineWidth = 1.5; c.setLineDash([6 * S, 10 * S]);
+    c.beginPath(); c.arc(CX, CY, R * E.RAIL_IN, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+    // 凹槽（三處）
+    for (const ang of E.POCKETS) {
+      c.fillStyle = '#05070d';
+      c.beginPath(); c.arc(CX, CY, R + 16 * S, ang - E.POCKET_HALF, ang + E.POCKET_HALF);
+      c.arc(CX, CY, R * 0.93, ang + E.POCKET_HALF, ang - E.POCKET_HALF, true); c.closePath(); c.fill();
+      c.strokeStyle = '#ff5a3c'; c.lineWidth = 2;
+      c.beginPath(); c.arc(CX, CY, R * 0.93, ang - E.POCKET_HALF, ang + E.POCKET_HALF); c.stroke();
+    }
   }
 
   function drawHUD(c) {
@@ -392,27 +495,27 @@
     if (!m) return;
     const pad = 16, barW = Math.min(360, W / 2 - 90), y = 18;
     for (let s = 0; s < 2; s++) {
-      const def = m.defs[s];
+      const def = m.builds[s];
       const p = r ? r.tops[s] : null;
       const ratio = p ? p.spin / E.MAX_SPIN : (G.launch && G.launch.locked[s] !== null ? 0.6 + 0.4 * G.launch.locked[s] : 0);
       const x = s === 0 ? pad : W - pad - barW;
       const label = G.mode === 'cpu' ? (s === 0 ? '你' : '電腦') : `P${s + 1}`;
       c.textAlign = s === 0 ? 'left' : 'right';
       c.fillStyle = def.color; c.font = 'bold 18px system-ui, "Microsoft JhengHei", sans-serif';
-      c.fillText(`${label}・${def.name}`, s === 0 ? x : x + barW, y + 14);
+      c.fillText(`${label}・${def.blade.name}`, s === 0 ? x : x + barW, y + 14);
       c.fillStyle = 'rgba(255,255,255,0.1)'; roundRect(c, x, y + 24, barW, 14, 7); c.fill();
       c.fillStyle = ratio < 0.2 ? '#ff4d4d' : def.color;
       const w = barW * Math.max(0, Math.min(1, ratio));
       roundRect(c, s === 0 ? x : x + barW - w, y + 24, w, 14, 7); c.fill();
       c.fillStyle = '#cfd6ea'; c.font = '12px system-ui, sans-serif';
       const rpm = p ? Math.round(p.spin * 8) : 0;
-      const info = p ? `${rpm} RPM${p.boostUsed ? '' : '　必殺可用'}` : '';
+      const info = p ? `${rpm} RPM${p.dashT > 0 ? '　軌道衝刺！' : ''}${p.boostUsed ? '' : '　必殺可用'}` : def.name;
       c.fillText(info, s === 0 ? x : x + barW, y + 56);
-      // 勝場
+      // 得分（先拿 m.target 分）
       for (let k = 0; k < m.target; k++) {
-        const cx = s === 0 ? x + barW + 18 + k * 18 : x - 18 - k * 18;
-        c.beginPath(); c.arc(cx, y + 31, 6, 0, Math.PI * 2);
-        c.fillStyle = k < m.wins[s] ? '#ffd23f' : 'rgba(255,255,255,0.15)'; c.fill();
+        const cx = s === 0 ? x + barW + 16 + k * 15 : x - 16 - k * 15;
+        c.beginPath(); c.arc(cx, y + 31, 5.5, 0, Math.PI * 2);
+        c.fillStyle = k < m.points[s] ? '#ffd23f' : 'rgba(255,255,255,0.15)'; c.fill();
       }
     }
     c.textAlign = 'center';
@@ -433,7 +536,7 @@
   function drawLaunch(c) {
     const L = G.launch;
     for (let s = 0; s < 2; s++) {
-      const def = G.match.defs[s];
+      const def = G.match.builds[s];
       const side = s === 0 ? -1 : 1;
       const x = CX + side * E.ARENA_R * 0.62 * S, y = CY;
       const v = L.locked[s] !== null ? L.locked[s] : meterValue(L.t[s]);
@@ -470,8 +573,8 @@
     if (G.phase === 'menu' || G.phase === 'select') {
       // 主選單背景：兩顆陀螺在場上繞
       const t = G.time;
-      drawTop(ctx, E.TOPS[0], CX + Math.cos(t * 0.9) * 150 * S, CY + Math.sin(t * 0.9) * 150 * S, S, t * 20, 1);
-      drawTop(ctx, E.TOPS[3], CX + Math.cos(t * 0.9 + Math.PI) * 150 * S, CY + Math.sin(t * 0.9 + Math.PI) * 150 * S, S, -t * 20, 1);
+      drawTop(ctx, MENU_TOPS[0], CX + Math.cos(t * 0.9) * 150 * S, CY + Math.sin(t * 0.9) * 150 * S, S, t * 20, 1);
+      drawTop(ctx, MENU_TOPS[1], CX + Math.cos(t * 0.9 + Math.PI) * 150 * S, CY + Math.sin(t * 0.9 + Math.PI) * 150 * S, S, -t * 20, 1);
     } else if (G.phase === 'launch' || (G.phase === 'paused' && G.pausedFrom === 'launch')) {
       drawLaunch(ctx);
     } else if (G.round) {
@@ -481,10 +584,26 @@
         if (p.state === 'out') {
           const k = Math.min(1, p.outT / 0.8);
           const dx = p.x / (Math.hypot(p.x, p.y) || 1), dy = p.y / (Math.hypot(p.x, p.y) || 1);
-          drawTop(ctx, p.def, x + dx * k * 220 * S, y + dy * k * 220 * S, S * (1 + k * 0.6), p.angle + p.outT * 20, 0.6, { alpha: 1 - k });
+          // 掉進凹槽：往下沉並縮小；飛越場牆：往外飛並放大
+          const sink = p.outKind === 'over' ? 1 + k * 0.6 : 1 - k * 0.5;
+          const dist = p.outKind === 'over' ? 220 : 40;
+          drawTop(ctx, p.a, x + dx * k * dist * S, y + dy * k * dist * S, S * sink, p.angle + p.outT * 20, 0.6, { alpha: 1 - k });
+        } else if (p.state === 'burst') {
+          const k = Math.min(1, p.outT / 1.2);
+          ctx.globalAlpha = 1 - k * 0.7;
+          for (const pc of p.pieces || []) {
+            ctx.save(); ctx.translate(CX + pc.x * S, CY + pc.y * S); ctx.rotate(pc.rot);
+            ctx.fillStyle = pc.color;
+            const sz = (pc.k === 0 ? 30 : pc.k === 1 ? 18 : 9) * S;
+            if (pc.k === 0) { for (let i = 0; i < p.a.blades; i++) { ctx.rotate(Math.PI * 2 / p.a.blades); ctx.fillRect(sz * 0.2, -sz * 0.15, sz * 0.8, sz * 0.3); } }
+            else { ctx.beginPath(); ctx.arc(0, 0, sz, 0, Math.PI * 2); ctx.fill(); }
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
         } else {
-          drawTop(ctx, p.def, x, y, S, p.angle, p.spin / E.MAX_SPIN, { flash: p.hitFlash > 0, alpha: p.state === 'stopped' ? 0.75 : 1 });
-          if (p.boostT > 0) { ctx.strokeStyle = hexA(p.def.accent, 0.8); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, p.radius * S * 1.5, 0, Math.PI * 2); ctx.stroke(); }
+          drawTop(ctx, p.a, x, y, S, p.angle, p.spin / E.MAX_SPIN, { flash: p.hitFlash > 0, alpha: p.state === 'stopped' ? 0.75 : 1 });
+          if (p.boostT > 0) { ctx.strokeStyle = hexA(p.a.accent, 0.8); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, p.radius * S * 1.5, 0, Math.PI * 2); ctx.stroke(); }
+          if (p.dashT > 0) { ctx.strokeStyle = hexA('#ffb020', 0.7); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, p.radius * S * 1.25, 0, Math.PI * 2); ctx.stroke(); }
         }
       }
     }
@@ -509,31 +628,34 @@
       ctx.font = `900 ${Math.round(90 + 60 * k)}px system-ui, sans-serif`;
       ctx.fillStyle = `rgba(255,210,63,${0.4 + 0.6 * k})`;
       ctx.fillText(n > 0 ? String(n) : '', CX, CY + 30);
-      if (G.round) for (const p of G.round.tops) drawTop(ctx, p.def, CX + p.x * S, CY + p.y * S, S, G.time * 3, 0.5, { alpha: 0.6 });
+      if (G.round) for (const p of G.round.tops) drawTop(ctx, p.a, CX + p.x * S, CY + p.y * S, S, G.time * 3, 0.5, { alpha: 0.6 });
     }
     if (G.phase === 'battle' && G.round.t < 0.7) {
       ctx.font = '900 96px system-ui, sans-serif'; ctx.fillStyle = `rgba(255,255,255,${1 - G.round.t / 0.7})`;
       ctx.fillText('GO!', CX, CY + 30);
     }
     if (G.banner) {
-      const b = G.banner, a = Math.min(1, (2.4 - b.t) * 4, b.t * 3);
+      const b = G.banner, a = Math.min(1, (2.6 - b.t) * 4, b.t * 3);
       ctx.fillStyle = `rgba(0,0,0,${0.55 * a})`; ctx.fillRect(0, CY - 70, W, 130);
       ctx.globalAlpha = a;
       ctx.font = '900 56px system-ui, "Microsoft JhengHei", sans-serif'; ctx.fillStyle = b.color;
       ctx.fillText(b.text, CX, CY + 4);
-      ctx.font = 'bold 22px system-ui, "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#eef2ff';
+      ctx.font = `bold ${W < 600 ? 15 : 22}px system-ui, "Microsoft JhengHei", sans-serif`; ctx.fillStyle = '#eef2ff';
       ctx.fillText(b.sub, CX, CY + 42);
       ctx.globalAlpha = 1;
     }
   }
 
-  // 選單上的陀螺預覽
+  // 組裝工坊的預覽
+  let pvAngle = 0;
   function renderPreviews() {
-    if (G.phase === 'select') for (const p of previews) {
-      const c = p.cv.getContext('2d');
-      c.clearRect(0, 0, p.cv.width, p.cv.height);
-      p.angle += 0.25;
-      drawTop(c, p.def, p.cv.width / 2, p.cv.height / 2, 1.6, p.angle, 1);
+    if (G.phase === 'select' && G.preview) {
+      const top = $('#pvTop'), side = $('#pvSide');
+      const c = top.getContext('2d');
+      c.clearRect(0, 0, top.width, top.height);
+      pvAngle += 0.2;
+      drawTop(c, G.preview, top.width / 2, top.height / 2, 2.4, pvAngle, 1);
+      drawSide(side.getContext('2d'), G.preview, side.width, side.height);
     }
     requestAnimationFrame(renderPreviews);
   }
@@ -541,9 +663,12 @@
   show('title');
   // ?demo：電腦對電腦自動對戰（展示、截圖檢查用）
   if (new URLSearchParams(location.search).has('demo')) {
-    G.demo = true; G.sound = false; G.mode = 'cpu'; G.picks = [0, 2]; startMatch();
+    const q = new URLSearchParams(location.search);
+    G.demo = true; G.sound = false; G.mode = 'cpu';
+    G.specs[0] = { ...E.PRESETS[+q.get('a') || 0] }; G.cpuSpec = { ...E.PRESETS[q.has('b') ? +q.get('b') : 2] };
+    if (q.has('ws')) { G.demo = false; openSelect(0); } else startMatch();
     // ?demo&t=秒數：先快轉（截圖測試用）
-    const ff = parseFloat(new URLSearchParams(location.search).get('t'));
+    const ff = parseFloat(q.get('t'));
     if (ff > 0) for (let k = 0; k < ff * 60; k++) { update(1 / 60); pressed.clear(); }
   }
   requestAnimationFrame(frame);
