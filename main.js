@@ -25,13 +25,24 @@
 
   // ------------------------------------------------------------ 畫布尺寸
   let W = 0, H = 0, DPR = 1, S = 1, CX = 0, CY = 0;
+  // ?touch：在桌機上強制顯示觸控介面（截圖檢查用）
+  const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1 || new URLSearchParams(location.search).has('touch');
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = W * DPR; canvas.height = H * DPR;
     const hud = 96;
-    S = Math.min(W - 24, H - hud - 24) / (E.ARENA_R * 2 + 40);
-    CX = W / 2; CY = hud + (H - hud) / 2 - 4;
+    // 觸控時替搖桿和按鈕留位置：直放雙人上下各留一條，其他情況只留下方（左右角落本來就空著）
+    const touchOn = isTouch && document.getElementById('touch').classList.contains('show');
+    const portrait = H >= W;
+    const pvp = G.mode === 'pvp';
+    const ctl = Math.min(W, H) >= 600 ? 190 : 150;
+    let top = hud, bottom = 0;
+    if (touchOn && portrait) { bottom = ctl; if (pvp) top = hud + ctl - 20; }
+    S = Math.min(W - 24, H - top - bottom - 24) / (E.ARENA_R * 2 + 40);
+    CX = W / 2; CY = top + (H - top - bottom) / 2 - 4;
+    const t = document.getElementById('touch');
+    t.classList.toggle('portrait', portrait); t.classList.toggle('landscape', !portrait);
   }
   window.addEventListener('resize', resize);
   resize();
@@ -78,8 +89,13 @@
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('show', s.id === id));
   }
   function hideScreens() { document.querySelectorAll('.screen').forEach((s) => s.classList.remove('show')); }
-  const isTouch = matchMedia('(pointer: coarse)').matches;
-  function setTouch(on) { $('#touch').classList.toggle('show', on && isTouch); }
+  function setTouch(on) {
+    $('#touch').classList.toggle('show', on && isTouch);
+    $('#touch').classList.toggle('pvp', G.mode === 'pvp');
+    resize();
+  }
+  const padBtns = [...document.querySelectorAll('.pad .touch-btn')];
+  const setPadText = (t) => padBtns.forEach((b) => { b.textContent = t; b.disabled = false; });
 
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
     audio();
@@ -150,7 +166,7 @@
   function openSelect(player) {
     G.phase = 'select'; G.selecting = player;
     $('#selectTitle').textContent = G.mode === 'cpu' ? '組裝工坊：組裝你的陀螺' : `組裝工坊：玩家 ${player + 1}`;
-    refreshWorkshop('點零件更換；滑鼠移到零件上可以看說明。');
+    refreshWorkshop(isTouch ? '點零件更換，同時會顯示零件說明。' : '點零件更換；滑鼠移到零件上可以看說明。');
     show('select');
     $('#btnBuild').focus();
   }
@@ -215,7 +231,7 @@
     G.round = null;
     G.particles = []; G.rings = [];
     G.launch = { t: [Math.random() * 3, Math.random() * 3], locked: [null, null], cpuAt: 0.8 + Math.random() * 1.6 };
-    $('#touchBtn').textContent = '發射'; $('#touchBtn').disabled = false;
+    setPadText('發射');
   }
   function meterValue(t) { return 0.5 - 0.5 * Math.cos(t * 3.2); }   // 0..1 來回
   function lockLaunch(side) {
@@ -231,7 +247,7 @@
   function startBattle() {
     G.phase = 'battle';
     sfx.launch(); sfx.go();
-    $('#touchBtn').textContent = '必殺';
+    setPadText('必殺');
     for (const p of G.round.tops) burst(p.x, p.y, p.a.color, 18, 220);
   }
   function finishRound() {
@@ -278,21 +294,30 @@
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => { keys.clear(); pause(); });
 
-  const touch = { ax: 0, ay: 0, btn: false, id: null };
-  const stick = $('#stick'), knob = stick.querySelector('.knob');
-  function stickMove(e) {
-    const r = stick.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const max = r.width / 2, l = Math.hypot(dx, dy);
-    if (l > max) { dx *= max / l; dy *= max / l; }
-    touch.ax = dx / max; touch.ay = dy / max;
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
-  stick.addEventListener('pointerdown', (e) => { touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); });
-  stick.addEventListener('pointermove', (e) => { if (e.pointerId === touch.id) stickMove(e); });
-  const stickEnd = () => { touch.id = null; touch.ax = touch.ay = 0; knob.style.transform = ''; };
-  stick.addEventListener('pointerup', stickEnd); stick.addEventListener('pointercancel', stickEnd);
-  $('#touchBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); touch.btn = true; });
+  // 觸控：每位玩家一組搖桿＋按鈕，各自追蹤自己的手指，兩人可以同時操作
+  const touch = [0, 1].map(() => ({ ax: 0, ay: 0, btn: false, id: null }));
+  document.querySelectorAll('.pad').forEach((pad) => {
+    const p = +pad.dataset.p, T = touch[p];
+    const stick = pad.querySelector('.stick'), knob = stick.querySelector('.knob');
+    const rotated = () => p === 1 && $('#touch').classList.contains('pvp') && $('#touch').classList.contains('portrait');
+    function move(e) {
+      const r = stick.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const max = r.width / 2, l = Math.hypot(dx, dy);
+      if (l > max) { dx *= max / l; dy *= max / l; }
+      // 輸入一律用螢幕方向：手指往哪推，陀螺就往畫面的哪個方向走（坐對面的人也一樣直覺）
+      T.ax = dx / max; T.ay = dy / max;
+      // 轉了 180° 的那組，旋鈕要反向位移才會停在手指底下
+      const k = rotated() ? -1 : 1;
+      knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    }
+    stick.addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); T.id = e.pointerId; stick.setPointerCapture(e.pointerId); move(e); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === T.id) move(e); });
+    const end = (e) => { if (e.pointerId !== T.id) return; T.id = null; T.ax = T.ay = 0; knob.style.transform = ''; };
+    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+    pad.querySelector('.touch-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); T.btn = true; });
+  });
+  $('#touchPause').addEventListener('click', () => pause());
 
   function readInput(side) {
     const k = (c) => keys.has(c);
@@ -301,13 +326,15 @@
     const arrows = () => { ax += (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0); ay += (k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0); };
     if (G.mode === 'cpu') {
       wasd(); arrows();
-      act = pressed.has('Space') || pressed.has('Enter') || touch.btn;
-      ax += touch.ax; ay += touch.ay;
+      act = pressed.has('Space') || pressed.has('Enter') || touch[0].btn;
+      ax += touch[0].ax; ay += touch[0].ay;
     } else if (side === 0) {
-      wasd(); act = pressed.has('KeyF') || pressed.has('Space') || touch.btn;
-      ax += touch.ax; ay += touch.ay;
+      wasd(); act = pressed.has('KeyF') || pressed.has('Space') || touch[0].btn;
+      ax += touch[0].ax; ay += touch[0].ay;
     } else {
-      arrows(); act = pressed.has('Enter') || pressed.has('NumpadEnter') || pressed.has('Slash');
+      // P2：Enter 以外也可以用右 Shift、句點、斜線、數字鍵盤 0（有些鍵盤或平板外接鍵盤 Enter 不好按）
+      arrows(); act = ['Enter', 'NumpadEnter', 'ShiftRight', 'Period', 'Slash', 'Numpad0'].some((c) => pressed.has(c)) || touch[1].btn;
+      ax += touch[1].ax; ay += touch[1].ay;
     }
     return { ax: Math.max(-1, Math.min(1, ax)), ay: Math.max(-1, Math.min(1, ay)), act };
   }
@@ -360,7 +387,7 @@
     G.time += dt;
     update(dt);
     render(dt);
-    pressed.clear(); touch.btn = false;
+    pressed.clear(); touch[0].btn = touch[1].btn = false;
     requestAnimationFrame(frame);
   }
 
@@ -370,7 +397,7 @@
       const L = G.launch;
       for (let s = 0; s < 2; s++) if (L.locked[s] === null) L.t[s] += dt;
       if (G.demo) { if (L.locked[0] === null && L.t[0] > 0.3) lockLaunch(0); if (L.cpuAt > 0.3) L.cpuAt = 0.3; } else if (readInput(0).act) lockLaunch(0);
-      if (G.mode === 'pvp') { if (readInput(1).act) lockLaunch(1); }
+      if (G.mode === 'pvp' && !G.demo) { if (readInput(1).act) lockLaunch(1); }
       else if (L.locked[1] === null && L.t[1] > L.cpuAt) {
         const v = meterValue(L.t[1]);
         if (v > 0.55 + 0.17 * G.level || L.t[1] > L.cpuAt + 3) lockLaunch(1);
@@ -384,12 +411,12 @@
       const r = G.round;
       const i0 = G.demo ? null : readInput(0);
       const inputs = [G.demo ? E.aiInput(r, 0, 2, Math.random) : { ax: i0.ax, ay: i0.ay, boost: i0.act }];
-      if (G.mode === 'pvp') { const i1 = readInput(1); inputs.push({ ax: i1.ax, ay: i1.ay, boost: i1.act }); }
+      if (G.mode === 'pvp' && !G.demo) { const i1 = readInput(1); inputs.push({ ax: i1.ax, ay: i1.ay, boost: i1.act }); }
       else inputs.push(E.aiInput(r, 1, G.level, Math.random));
       // 固定時間步長，高速碰撞也不會穿透
       const sub = 4;
       for (let k = 0; k < sub && !r.over; k++) { E.step(r, dt / sub, inputs); handleEvents(r); inputs[0].boost = inputs[1].boost = false; }
-      $('#touchBtn').disabled = r.tops[0].boostUsed;
+      padBtns.forEach((b, i) => { b.disabled = r.tops[i].boostUsed; });
       if (r.over) finishRound();
     } else if (G.phase === 'roundEnd') {
       const r = G.round;
@@ -551,7 +578,7 @@
       c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(mx - 4, by + bh * 0.1); c.lineTo(mx + bw + 4, by + bh * 0.1); c.stroke();
       c.textAlign = 'center'; c.font = 'bold 15px system-ui, "Microsoft JhengHei", sans-serif';
       c.fillStyle = L.locked[s] !== null ? '#7dffb0' : '#ffffff';
-      const keyHint = G.mode === 'cpu' ? (s === 0 ? (isTouch ? '點「發射」' : '按空白鍵') : '電腦準備中') : (s === 0 ? (isTouch ? '點「發射」' : '按 F') : '按 Enter');
+      const keyHint = G.mode === 'cpu' ? (s === 0 ? (isTouch ? '點「發射」' : '按空白鍵') : '電腦準備中') : (isTouch ? '點「發射」' : (s === 0 ? '按 F' : '按 Enter／右 Shift'));
       c.fillText(L.locked[s] !== null ? `${Math.round(v * 100)}%！` : keyHint, mx + bw / 2, by + bh + 22);
     }
     c.textAlign = 'center'; c.fillStyle = '#ffd23f'; c.font = 'bold 30px system-ui, "Microsoft JhengHei", sans-serif';
@@ -660,11 +687,26 @@
     requestAnimationFrame(renderPreviews);
   }
 
+  // 全螢幕（瀏覽器支援才顯示按鈕；iPad 用「加入主畫面」開啟就是全螢幕）
+  const fsTarget = document.documentElement;
+  if (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen) {
+    const bf = $('#btnFull'); bf.hidden = false;
+    bf.addEventListener('click', () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
+    });
+  }
+  // 離線快取：加入主畫面後沒有網路也能玩（file:// 開啟時不註冊）
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.search.includes('demo')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+
   show('title');
   // ?demo：電腦對電腦自動對戰（展示、截圖檢查用）
   if (new URLSearchParams(location.search).has('demo')) {
     const q = new URLSearchParams(location.search);
-    G.demo = true; G.sound = false; G.mode = 'cpu';
+    G.demo = true; G.sound = false; G.mode = q.has('pvp') ? 'pvp' : 'cpu';
+    if (q.has('pvp')) G.specs[1] = { ...E.PRESETS[2] };
     G.specs[0] = { ...E.PRESETS[+q.get('a') || 0] }; G.cpuSpec = { ...E.PRESETS[q.has('b') ? +q.get('b') : 2] };
     if (q.has('ws')) { G.demo = false; openSelect(0); } else startMatch();
     // ?demo&t=秒數：先快轉（截圖測試用）

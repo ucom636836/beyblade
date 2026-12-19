@@ -66,14 +66,38 @@ select { margin-left: 6px; background: #1a2238; color: var(--text); border: 1px 
 .help th, .help td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; }
 .help p { color: var(--muted); font-size: 14px; }
 
+/* 觸控操作：預設（手機、平板單人）＝左下搖桿、右下按鈕 */
 .touch { display: none; position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 .touch.show { display: block; }
-.stick { position: absolute; width: 130px; height: 130px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25);
-  background: rgba(255,255,255,0.06); left: 28px; bottom: 28px; pointer-events: auto; }
-.stick .knob { position: absolute; width: 56px; height: 56px; border-radius: 50%; left: 37px; top: 37px; background: rgba(255,255,255,0.35); }
-.touch-btn { position: absolute; right: 28px; bottom: 40px; width: 110px; height: 110px; border-radius: 50%; border: none; pointer-events: auto;
+.pad { position: absolute; inset: 0; pointer-events: none; }
+.pad[data-p="1"] { display: none; }
+.touch.pvp .pad[data-p="1"] { display: block; }
+.stick { position: absolute; width: var(--stick, 130px); height: var(--stick, 130px); border-radius: 50%; border: 2px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.06); left: calc(24px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); pointer-events: auto; touch-action: none; }
+.stick .knob { position: absolute; width: 43%; height: 43%; border-radius: 50%; left: 28.5%; top: 28.5%; background: rgba(255,255,255,0.35); pointer-events: none; }
+.touch-btn { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(36px + env(safe-area-inset-bottom)); width: var(--tbtn, 110px); height: var(--tbtn, 110px);
+  border-radius: 50%; border: none; pointer-events: auto; touch-action: none;
   font: inherit; font-size: 20px; font-weight: 700; color: #1b0d00; background: radial-gradient(circle at 35% 35%, #ffd23f, #ff6a3c); box-shadow: 0 6px 24px rgba(255,106,60,0.45); }
+.pad[data-p="1"] .touch-btn { background: radial-gradient(circle at 35% 35%, #cfe0ff, #3f7ae0); color: #06122b; box-shadow: 0 6px 24px rgba(63,122,224,0.45); }
 .touch-btn:disabled { filter: grayscale(1); opacity: 0.4; }
+.touch-pause { position: absolute; left: 50%; top: calc(66px + env(safe-area-inset-top)); transform: translateX(-50%); width: 48px; height: 40px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(16,22,38,0.8); color: var(--text); font-size: 16px; pointer-events: auto; }
+
+/* 平板（最短邊 600px 以上）：按鍵放大 */
+@media (pointer: coarse) and (min-width: 600px) and (min-height: 600px) { .touch { --stick: 160px; --tbtn: 124px; } }
+
+/* 平板雙人・直放：面對面，P1 在下、P2 在上（整組轉 180°） */
+/* 往下移開上方的計分列（約 100px）再轉 180° */
+.touch.pvp.portrait .pad[data-p="1"] { transform: translateY(100px) rotate(180deg); }
+/* 平板雙人・橫放：並排，P1 用左半、P2 用右半，按鈕在搖桿上方 */
+.touch.pvp.landscape .pad[data-p="0"] .touch-btn { right: auto; left: calc(40px + env(safe-area-inset-left)); bottom: calc(var(--stick, 130px) + 60px + env(safe-area-inset-bottom)); }
+.touch.pvp.landscape .pad[data-p="1"] .stick { left: auto; right: calc(24px + env(safe-area-inset-right)); }
+.touch.pvp.landscape .pad[data-p="1"] .touch-btn { right: calc(40px + env(safe-area-inset-right)); bottom: calc(var(--stick, 130px) + 60px + env(safe-area-inset-bottom)); }
+
+/* 可捲動的畫面（組裝工坊、說明）要讓手指能上下捲 */
+.screen { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.screen.workshop-screen, #help { overflow-y: auto; }
+.part, .btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 @media (max-width: 900px) {
   .workshop { grid-template-columns: 1fr; }

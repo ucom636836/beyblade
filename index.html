@@ -2,9 +2,16 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="陀螺對決">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>旋風陀螺對決 Spin Clash</title>
-<meta name="description" content="原創網頁陀螺對戰遊戲：選陀螺、蓄力發射、在碗形場地裡撞出場外或耐到最後。">
+<meta name="description" content="原創網頁陀螺對戰遊戲：用上蓋、固鎖、軸心組裝陀螺，蓄力發射、軌道衝刺、撞出場外或撞到分解。支援手機與平板雙人對戰。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff5a3c'/%3E%3Cpath d='M32 6 L40 32 L32 58 L24 32Z' fill='%23ffd23f'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23222'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -29,6 +36,7 @@
     </label>
     <button class="btn ghost" id="btnHelp">操作說明</button>
     <button class="btn ghost" id="btnSound">音效：開</button>
+    <button class="btn ghost" id="btnFull" hidden>全螢幕</button>
   </div>
 </section>
 
@@ -93,10 +101,12 @@
         <tr><th></th><th>移動</th><th>發射／必殺</th></tr>
         <tr><td>單人</td><td>WASD 或方向鍵</td><td>空白鍵</td></tr>
         <tr><td>雙人 P1</td><td>WASD</td><td>F</td></tr>
-        <tr><td>雙人 P2</td><td>方向鍵</td><td>Enter</td></tr>
-        <tr><td>手機</td><td>左半邊拖曳搖桿</td><td>右下按鈕</td></tr>
+        <tr><td>雙人 P2</td><td>方向鍵</td><td>Enter、右 Shift、句點 . 或數字鍵盤 0</td></tr>
+        <tr><td>手機／平板單人</td><td>左下搖桿</td><td>右下按鈕</td></tr>
+        <tr><td>平板雙人（直放）</td><td colspan="2">面對面：P1 用下方、P2 用上方（倒過來）的搖桿與按鈕</td></tr>
+        <tr><td>平板雙人（橫放）</td><td colspan="2">並排：P1 用左邊、P2 用右邊的搖桿與按鈕</td></tr>
       </table>
-      <p>Esc／P 暫停。</p>
+      <p>Esc／P 暫停；平板點上方的 ❚❚ 暫停。</p>
     </div>
   </div>
   <button class="btn" data-back>返回</button>
@@ -121,10 +131,17 @@
   </div>
 </section>
 
-<!-- 手機操作 -->
+<!-- 觸控操作（手機、平板）：P2 那組只在雙人對戰時出現 -->
 <div id="touch" class="touch">
-  <div id="stick" class="stick"><div class="knob"></div></div>
-  <button id="touchBtn" class="touch-btn">發射</button>
+  <div class="pad" data-p="0">
+    <div class="stick"><div class="knob"></div></div>
+    <button class="touch-btn">發射</button>
+  </div>
+  <div class="pad" data-p="1">
+    <div class="stick"><div class="knob"></div></div>
+    <button class="touch-btn">發射</button>
+  </div>
+  <button id="touchPause" class="touch-pause" aria-label="暫停">❚❚</button>
 </div>
 
 <script src="engine.js"></script>
