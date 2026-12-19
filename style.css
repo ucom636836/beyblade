@@ -108,3 +108,9 @@ select { margin-left: 6px; background: #1a2238; color: var(--text); border: 1px 
   .help { grid-template-columns: 1fr; max-height: 70vh; overflow: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .part, .btn, .bar i { transition: none; } }
+
+/* 說明頁內容比畫面高時，頂端不會被置中切掉 */
+#help { justify-content: flex-start; }
+#help > h2 { margin-top: auto; }
+#help > [data-back] { margin-bottom: auto; flex-shrink: 0; }
+#help > * { flex-shrink: 0; }

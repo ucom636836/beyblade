@@ -708,7 +708,7 @@
     G.demo = true; G.sound = false; G.mode = q.has('pvp') ? 'pvp' : 'cpu';
     if (q.has('pvp')) G.specs[1] = { ...E.PRESETS[2] };
     G.specs[0] = { ...E.PRESETS[+q.get('a') || 0] }; G.cpuSpec = { ...E.PRESETS[q.has('b') ? +q.get('b') : 2] };
-    if (q.has('ws')) { G.demo = false; openSelect(0); } else startMatch();
+    if (q.has('help')) { G.demo = false; show('help'); } else if (q.has('ws')) { G.demo = false; openSelect(0); } else startMatch();
     // ?demo&t=秒數：先快轉（截圖測試用）
     const ff = parseFloat(q.get('t'));
     if (ff > 0) for (let k = 0; k < ff * 60; k++) { update(1 / 60); pressed.clear(); }
